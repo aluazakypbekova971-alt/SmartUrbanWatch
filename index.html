@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Urban Watch - Digital Twin of Astana</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        :root {
+            --primary: #00a8e8;
+            --accent: #2563eb;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --bg-main: #fcfdfe;
+            --sidebar-bg: #ffffff;
+            --text-dark: #0f172a;
+            --text-light: #64748b;
+            --border-color: #f1f5f9;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg-main); color: var(--text-dark); height: 100vh; overflow: hidden; }
+
+        header {
+            height: 70px; background: var(--sidebar-bg); border-bottom: 2px solid var(--border-color);
+            display: flex; align-items: center; padding: 0 40px; justify-content: space-between;
+            z-index: 1001; position: relative;
+        }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .brand h1 { font-family: 'Manrope', sans-serif; font-size: 22px; font-weight: 800; }
+        .brand span { color: var(--primary); }
+
+        .lang-switcher { display: flex; gap: 8px; background: #f1f5f9; padding: 4px; border-radius: 10px; }
+        .lang-btn { 
+            padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer; 
+            font-size: 12px; font-weight: 700; transition: 0.2s; background: transparent; color: var(--text-light);
+        }
+        .lang-btn.active { background: white; color: var(--primary); box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+
+        .app-container { display: grid; grid-template-columns: 440px 1fr; height: calc(100vh - 70px); }
+        .sidebar { background: var(--sidebar-bg); border-right: 1px solid var(--border-color); padding: 25px; overflow-y: auto; }
+        
+        .section-title { font-size: 11px; font-weight: 700; color: var(--text-light); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+        .card { background: #f8fafc; border: 1px solid var(--border-color); border-radius: 16px; padding: 20px; margin-bottom: 20px; }
+
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+        select, input { 
+            width: 100%; padding: 12px; border: 1.5px solid var(--border-color); border-radius: 10px; 
+            font-size: 14px; outline: none; font-family: inherit;
+        }
+
+        .btn { width: 100%; padding: 16px; border-radius: 12px; border: none; cursor: pointer; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .btn-primary { background: var(--primary); color: white; }
+
+        .map-wrapper { position: relative; width: 100%; height: 100%; }
+        #map { width: 100%; height: 100%; }
+
+        .floating-dashboard {
+            position: absolute; top: 20px; right: 20px; width: 340px;
+            background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px);
+            border-radius: 20px; padding: 20px; border: 1px solid white;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.1); z-index: 1000;
+        }
+
+        .metric { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .status-badge { padding: 4px 12px; border-radius: 100px; font-size: 11px; font-weight: 800; text-transform: uppercase; }
+        .bg-ok { background: #dcfce7; color: #15803d; }
+        .bg-err { background: #fee2e2; color: #b91c1c; }
+
+        .progress-bar { width: 100%; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; margin-top: 5px; }
+        .progress-fill { height: 100%; transition: 1s ease; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">
+            <i class="fa-solid fa-city" style="color: var(--primary); font-size: 24px;"></i>
+            <h1 id="ui-logo">SmartUrban<span>Watch</span></h1>
+        </div>
+        <div class="lang-switcher">
+            <button class="lang-btn active" onclick="setLang('kk')">KK</button>
+            <button class="lang-btn" onclick="setLang('ru')">RU</button>
+            <button class="lang-btn" onclick="setLang('en')">EN</button>
+        </div>
+    </header>
+
+    <div class="app-container">
+        <aside class="sidebar">
+            <div class="section-title"><i class="fa-solid fa-map-location"></i> <span id="ui-district-title">Ауданды таңдау</span></div>
+            <div class="card">
+                <select id="districtSelect" onchange="applyLocation()">
+                    <!-- Options populated by JS -->
+                </select>
+                <p id="locDesc" style="font-size: 13px; color: var(--text-light); margin-top: 10px; line-height: 1.5;"></p>
+            </div>
+
+            <div class="section-title"><i class="fa-solid fa-calculator"></i> <span id="ui-calc-title">Кадастрлық параметрлер</span></div>
+            <div class="card">
+                <div class="input-group">
+                    <label id="ui-label-area">Жер ауданы (м²)</label>
+                    <input type="number" id="areaInput" value="10000" oninput="refreshAudit()">
+                </div>
+                <div class="input-group">
+                    <label id="ui-label-floor">Ғимарат ауданы (м²)</label>
+                    <input type="number" id="floorInput" value="15000" oninput="refreshAudit()">
+                </div>
+            </div>
+
+            <button class="btn btn-primary" onclick="alert('PDF Report Generated')">
+                <i class="fa-solid fa-download"></i> <span id="ui-btn-report">Төлқұжатты жүктеу</span>
+            </button>
+        </aside>
+
+        <main class="map-wrapper">
+            <div id="map"></div>
+            <div class="floating-dashboard">
+                <h3 id="ui-audit-head" style="font-size: 16px; margin-bottom: 15px;">Урбанистикалық аудит</h3>
+                <div class="metric">
+                    <span id="ui-k-label">Коэффициент K</span>
+                    <span id="kVal" style="font-weight: 800; font-size: 18px;">1.50</span>
+                </div>
+                <div class="metric">
+                    <span id="ui-status-label">Мәртебе</span>
+                    <span id="kBadge" class="status-badge bg-ok">Норма</span>
+                </div>
+                
+                <div style="margin-top: 15px;">
+                    <div style="display:flex; justify-content:space-between; font-size: 12px; font-weight: 600;">
+                        <span id="ui-social-label">Әлеуметтік инфрақұрылым</span>
+                        <span id="socialText">90%</span>
+                    </div>
+                    <div class="progress-bar"><div id="socialBar" class="progress-fill" style="width: 90%; background: var(--success);"></div></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let currentLang = 'kk';
+        const map = L.map('map', { center: [51.12, 71.43], zoom: 12, zoomControl: false });
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png').addTo(map);
+
+        const translations = {
+            kk: {
+                logo: "SmartUrban<span>Watch</span>",
+                districtTitle: "Ауданды таңдау",
+                calcTitle: "Кадастрлық параметрлер",
+                labelArea: "Жер ауданы (м²)",
+                labelFloor: "Ғимарат ауданы (м²)",
+                btnReport: "Төлқұжатты жүктеу",
+                auditHead: "Урбанистикалық аудит",
+                kLabel: "Коэффициент K",
+                statusLabel: "Мәртебе",
+                socialLabel: "Әлеуметтік инфрақұрылым",
+                norm: "Норма",
+                danger: "Қауіпті",
+                districts: {
+                    expo: "EXPO / Нұр-Әлем",
+                    turan: "Тұран даңғылы",
+                    taldykol: "Талдықөл жүйесі"
+                },
+                descs: {
+                    expo: "EXPO: Smart инфрақұрылым мен төмен тығыздық аймағы.",
+                    turan: "Тұран: Құрылыс тығыздығы жоғары аймақ. Ревизия қажет.",
+                    taldykol: "Талдықөл: Экологиялық рекреациялық аймақ."
+                }
+            },
+            ru: {
+                logo: "SmartUrban<span>Watch</span>",
+                districtTitle: "Выбор района",
+                calcTitle: "Кадастровые параметры",
+                labelArea: "Площадь участка (м²)",
+                labelFloor: "Площадь здания (м²)",
+                btnReport: "Скачать паспорт",
+                auditHead: "Урбанистический аудит",
+                kLabel: "Коэффициент K",
+                statusLabel: "Статус",
+                socialLabel: "Социальная инфраструктура",
+                norm: "Норма",
+                danger: "Опасно",
+                districts: {
+                    expo: "ЭКСПО / Нур-Алем",
+                    turan: "Проспект Туран",
+                    taldykol: "Система Талдыколь"
+                },
+                descs: {
+                    expo: "ЭКСПО: Зона Smart-инфраструктуры и низкой плотности.",
+                    turan: "Туран: Зона высокой плотности застройки. Требуется ревизия.",
+                    taldykol: "Талдыколь: Экологическая рекреационная зона."
+                }
+            },
+            en: {
+                logo: "SmartUrban<span>Watch</span>",
+                districtTitle: "Select District",
+                calcTitle: "Cadastral Parameters",
+                labelArea: "Land Area (sqm)",
+                labelFloor: "Floor Area (sqm)",
+                btnReport: "Download Passport",
+                auditHead: "Urban Audit",
+                kLabel: "Coefficient K",
+                statusLabel: "Status",
+                socialLabel: "Social Infrastructure",
+                norm: "Normal",
+                danger: "Danger",
+                districts: {
+                    expo: "EXPO / Nur-Alem",
+                    turan: "Turan Avenue",
+                    taldykol: "Taldykol System"
+                },
+                descs: {
+                    expo: "EXPO: Smart infrastructure and low density zone.",
+                    turan: "Turan: High building density zone. Revision required.",
+                    taldykol: "Taldykol: Ecological recreational zone."
+                }
+            }
+        };
+
+        const districtData = {
+            expo: { coords: [51.088, 71.415], area: 20000, floor: 25000, social: 98 },
+            turan: { coords: [51.125, 71.415], area: 10000, floor: 45000, social: 25 },
+            taldykol: { coords: [51.112, 71.395], area: 15000, floor: 50000, social: 15 }
+        };
+
+        function setLang(lang) {
+            currentLang = lang;
+            document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.innerText.toLowerCase() === lang));
+            
+            const t = translations[lang];
+            document.getElementById('ui-logo').innerHTML = t.logo;
+            document.getElementById('ui-district-title').innerText = t.districtTitle;
+            document.getElementById('ui-calc-title').innerText = t.calcTitle;
+            document.getElementById('ui-label-area').innerText = t.labelArea;
+            document.getElementById('ui-label-floor').innerText = t.labelFloor;
+            document.getElementById('ui-btn-report').innerText = t.btnReport;
+            document.getElementById('ui-audit-head').innerText = t.auditHead;
+            document.getElementById('ui-k-label').innerText = t.kLabel;
+            document.getElementById('ui-status-label').innerText = t.statusLabel;
+            document.getElementById('ui-social-label').innerText = t.socialLabel;
+
+            // Update Select Options
+            const sel = document.getElementById('districtSelect');
+            const currentVal = sel.value || 'expo';
+            sel.innerHTML = Object.keys(districtData).map(key => 
+                `<option value="${key}" ${key === currentVal ? 'selected' : ''}>${t.districts[key]}</option>`
+            ).join('');
+
+            applyLocation();
+        }
+
+        function applyLocation() {
+            const id = document.getElementById('districtSelect').value;
+            const data = districtData[id];
+            const t = translations[currentLang];
+
+            map.flyTo(data.coords, 14);
+            document.getElementById('areaInput').value = data.area;
+            document.getElementById('floorInput').value = data.floor;
+            document.getElementById('locDesc').innerText = t.descs[id];
+            
+            document.getElementById('socialText').innerText = data.social + "%";
+            document.getElementById('socialBar').style.width = data.social + "%";
+            
+            refreshAudit();
+        }
+
+        function refreshAudit() {
+            const area = parseFloat(document.getElementById('areaInput').value) || 1;
+            const floor = parseFloat(document.getElementById('floorInput').value) || 0;
+            const k = (floor / area).toFixed(2);
+            const t = translations[currentLang];
+
+            document.getElementById('kVal').innerText = k;
+            const badge = document.getElementById('kBadge');
+
+            if (k > 2.5) {
+                badge.innerText = t.danger;
+                badge.className = "status-badge bg-err";
+            } else {
+                badge.innerText = t.norm;
+                badge.className = "status-badge bg-ok";
+            }
+        }
+
+        window.onload = () => setLang('kk');
+    </script>
+</body>
+</html>
